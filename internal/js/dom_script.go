@@ -137,7 +137,19 @@ func ExecuteScriptsContext(execCtx context.Context, ctx *Context, doc *dom.Node,
 			// Silently skip - most pages have JS errors
 		}
 	}
+	FireLoadEvents(ctx)
 	return nil
+}
+
+// FireLoadEvents completes the document lifecycle once all scripts have run:
+// document.readyState becomes interactive then complete, and readystatechange,
+// DOMContentLoaded and load listeners fire. Without the DOM API script loaded
+// it does nothing, and a repeated call is ignored by the script itself.
+func FireLoadEvents(ctx *Context) {
+	if ctx == nil {
+		return
+	}
+	_, _ = ctx.Evaluate("if (typeof __abyssFireLoad === 'function') __abyssFireLoad()")
 }
 
 // fetchScript запрашивает и возвращает содержимое внешнего JavaScript-скрипта.

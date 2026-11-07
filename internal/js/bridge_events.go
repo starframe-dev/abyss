@@ -104,6 +104,8 @@ func removeEventListenerJS(ctx *Context, args []C.JSValueRef) C.JSValueRef {
 	return ctx.MakeUndefined()
 }
 
+// dispatchEventJS implements __go_dispatchEvent(element, type[, event]) and
+// returns false when a listener called preventDefault.
 func dispatchEventJS(ctx *Context, args []C.JSValueRef) C.JSValueRef {
 	if len(args) < 2 {
 		return ctx.MakeUndefined()
@@ -113,6 +115,11 @@ func dispatchEventJS(ctx *Context, args []C.JSValueRef) C.JSValueRef {
 		return ctx.MakeUndefined()
 	}
 	eventType, _ := getArgString(ctx, args[1])
-	dispatchEvent(id, eventType)
-	return ctx.MakeUndefined()
+	target := C.JSValueToObject(ctx.ctx, args[0], nil)
+	var event C.JSObjectRef
+	if len(args) > 2 && C.JSValueIsObject(ctx.ctx, args[2]) {
+		event = C.JSValueToObject(ctx.ctx, args[2], nil)
+	}
+	notPrevented := dispatchEventOn(id, eventType, target, event)
+	return C._makeBoolean(ctx.ctx, C.bool(notPrevented))
 }

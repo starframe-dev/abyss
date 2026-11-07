@@ -185,8 +185,10 @@
             },
 
             dispatchEvent: function(event) {
-                __go_dispatchEvent(this, event && event.type !== undefined ? String(event.type) : '')
-                return true
+                if (!event || typeof event.type !== 'string') {
+                    throw new TypeError('dispatchEvent requires an Event')
+                }
+                return __go_dispatchEvent(this, event.type, event) !== false
             },
 
             removeEventListener: function(type, handler) {
@@ -200,7 +202,7 @@
             blur: function() {},
             scrollIntoView: function() {},
             click: function() {
-                __go_dispatchEvent(this, 'click')
+                __go_dispatchEvent(this, 'click', __abyssMakeEvent('click'))
             }
         }
     }

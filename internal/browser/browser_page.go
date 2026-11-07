@@ -417,8 +417,9 @@ func loadPageForTab(ctx context.Context, pageURL string, viewportWidth int, tabI
 		safeURL = strings.ReplaceAll(safeURL, "\n", "\\n")
 		_, _ = context.Evaluate(fmt.Sprintf("document._url='%s';", safeURL))
 		_, _ = context.Evaluate(`window.getComputedStyle=function(el){if(!el||el.__go_id===undefined)return null;return __go_getComputedStyle(el);};`)
+		// ExecuteScriptsContext also completes the document lifecycle
+		// (readyState, DOMContentLoaded, load) after the last script.
 		_ = js.ExecuteScriptsContext(ctx, context, doc, pageURL)
-		_, _ = context.Evaluate(`if(document.dispatchEvent){var ev={type:'DOMContentLoaded',defaultPrevented:false,_propagationStopped:false,preventDefault:function(){this.defaultPrevented=true;},stopPropagation:function(){this._propagationStopped=true;}};document.dispatchEvent(ev);}`)
 		finalDOM := js.GetFinalDOM()
 		jsRuntimes[tabID] = js.CaptureRuntime()
 		jsRuntimeTabID = 0
