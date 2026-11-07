@@ -88,11 +88,15 @@ func TestModel_Update_Quit(t *testing.T) {
 	assert.NotNil(t, cmd)
 }
 
-func TestModel_Update_Quit_With_q(t *testing.T) {
-	m := Model{Mode: ModeAddress, Tabs: []Tab{{Mode: ModeAddress}}}
+func TestModel_Update_Address_q_IsText(t *testing.T) {
+	m := New()
+	m.Mode = ModeAddress
+	m.Address.SetValue("")
+	m.Address.Focus()
 
 	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'q'}})
-	assert.NotNil(t, cmd)
+	assert.False(t, producesQuit(cmd), "q while editing the address must not quit")
+	assert.Equal(t, "q", m.Address.Value())
 }
 
 func TestModel_Update_Address_Typing(t *testing.T) {
@@ -367,13 +371,16 @@ func TestModel_Update_Resize(t *testing.T) {
 	assert.NotNil(t, cmd, "resize should request a fresh layout/render")
 }
 
-func TestModel_Update_Quit_With_Q(t *testing.T) {
+func TestModel_Update_Address_Q_IsText(t *testing.T) {
 	m := New()
 	m.Mode = ModeAddress
 	m.ActiveTab = 0
+	m.Address.SetValue("")
+	m.Address.Focus()
 
-	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'q'}})
-	assert.NotNil(t, cmd)
+	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'Q'}})
+	assert.False(t, producesQuit(cmd), "Q while editing the address must not quit")
+	assert.Equal(t, "Q", m.Address.Value())
 }
 
 func TestModel_Update_Address_ControlC(t *testing.T) {

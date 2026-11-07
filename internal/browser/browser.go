@@ -80,9 +80,13 @@ type PageErrorMsg struct {
 
 type tickMsg struct{}
 
+// tickInterval is the period of the single refresh chain started by Init and
+// continued only by the tickMsg handler; tests shorten it.
+var tickInterval = 500 * time.Millisecond
+
 // TickCmd returns a command that waits for the next tick.
 func TickCmd() tea.Cmd {
-	return tea.Tick(500*time.Millisecond, func(time.Time) tea.Msg {
+	return tea.Tick(tickInterval, func(time.Time) tea.Msg {
 		return tickMsg{}
 	})
 }

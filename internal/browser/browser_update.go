@@ -83,12 +83,8 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				tab.URL = address
 				m.Address.SetValue(address)
 				return m, loadTabPage(loadCtx, address, m.Width, tab.ID, tab.RequestID)
-			case "q":
-				saveSession(m.Tabs)
-				m.cancelLoads()
-				closeJSCContext()
-				return m, tea.Quit
 			}
+			// Every other key, including "q", is address text while editing.
 			var cmd tea.Cmd
 			m.Address, cmd = m.Address.Update(msg)
 			return m, cmd
@@ -230,7 +226,6 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.Mode = ModeView
 			m.Viewport.SetContent(strings.Join(msg.Lines, "\n"))
 			m.Viewport.GotoTop()
-			cmds = append(cmds, TickCmd())
 		}
 
 	case PageErrorMsg:
