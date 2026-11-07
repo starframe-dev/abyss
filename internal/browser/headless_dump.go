@@ -1,38 +1,51 @@
 package browser
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
-
-	"github.com/starframe-dev/abyss/internal/ascii"
-	"github.com/starframe-dev/abyss/internal/cellmetrics"
-	"github.com/starframe-dev/abyss/internal/css"
-	"github.com/starframe-dev/abyss/internal/dom"
-	"github.com/starframe-dev/abyss/internal/fetcher"
-	"github.com/starframe-dev/abyss/internal/layout"
-	"github.com/starframe-dev/abyss/internal/render"
+	"time"
 )
 
-// HeadlessDump loads pageURL, runs the same rendering pipeline as loadPage,
-// and writes the resulting ANSI art to outputPath. It does not start the TUI;
-// useful for deterministic E2E checks via PTY-less test runners.
+// headlessLoadTimeout bounds the whole headless load (fetch, scripts, assets).
+// It does not interrupt a script that never returns; see SPEC.md.
+const headlessLoadTimeout = 60 * time.Second
+
+// headlessRender loads pageURL through the same pipeline as an interactive tab
+// (fetch, parse, JavaScript, external CSS, images, layout, render) and returns
+// the ANSI rows. The JS runtime created for the page is closed before return.
+//
+// Remaining differences from the TUI: there is no event loop, so timers do not
+// fire and no input is delivered; zoom is fixed at 1.
+func headlessRender(ctx context.Context, pageURL string, width int) ([]string, error) {
+	ctx, cancel := context.WithTimeout(ctx, headlessLoadTimeout)
+	defer cancel()
+
+	const headlessTabID = 0
+	defer closeJSCContextForTab(headlessTabID)
+
+	switch msg := loadPageContext(ctx, pageURL, width)().(type) {
+	case PageLoadedMsg:
+		return msg.ANSI, nil
+	case PageErrorMsg:
+		return nil, msg.Err
+	default:
+		return nil, fmt.Errorf("unexpected load result %T", msg)
+	}
+}
+
+// HeadlessDump loads pageURL with the interactive pipeline and writes the
+// resulting ANSI art to outputPath. It does not start the TUI; useful for
+// deterministic E2E checks via PTY-less test runners.
 func HeadlessDump(pageURL string, width int, outputPath string) {
 	resetImageCache()
-	render.ImageProvider = cachedImage
 
-	html, err := fetcher.Fetch(pageURL)
+	ansiLines, err := headlessRender(context.Background(), pageURL, width)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "headless dump: fetch:", err)
+		fmt.Fprintln(os.Stderr, "headless dump: load:", err)
 		os.Exit(1)
 	}
-	doc := dom.Parse(html)
-	fetchImages(doc, pageURL)
-
-	styles := css.ComputeWithExternalAtWidth(doc, fetchExternalCSS(doc, pageURL), float64(width*cellmetrics.WidthPx))
-	box := layout.Build(doc, styles, float64(width*cellmetrics.WidthPx))
-	fb := render.Render(box, width*cellmetrics.WidthPx)
-	ansiLines := ascii.RenderANSI(fb, box, width)
 
 	dump := strings.Join(ansiLines, "\n")
 	if err := os.WriteFile(outputPath, []byte(dump), 0o644); err != nil {
