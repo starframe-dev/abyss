@@ -114,13 +114,65 @@ func saveSession(tabs []Tab) {
 	if err != nil {
 		return
 	}
-	if err := os.MkdirAll(filepath.Dir(sessionFile), 0755); err != nil {
-		return
-	}
-	_ = os.WriteFile(sessionFile, data, 0644)
+	_ = writeFileAtomic(sessionFile, data)
 }
 
+// writeFileAtomic replaces path with data so readers see either the old or the
+// new content, never a partial file. Session history is private: the directory
+// is 0700 and the file 0600, and looser permissions left by older versions
+// are tightened.
+func writeFileAtomic(path string, data []byte) error {
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	if err := os.Chmod(dir, 0o700); err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(dir, filepath.Base(path)+".tmp-*")
+	if err != nil {
+		return err
+	}
+	tmpName := tmp.Name()
+	cleanup := func() { _ = os.Remove(tmpName) }
+	if err := tmp.Chmod(0o600); err != nil {
+		_ = tmp.Close()
+		cleanup()
+		return err
+	}
+	if _, err := tmp.Write(data); err != nil {
+		_ = tmp.Close()
+		cleanup()
+		return err
+	}
+	if err := tmp.Sync(); err != nil {
+		_ = tmp.Close()
+		cleanup()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		cleanup()
+		return err
+	}
+	if err := os.Rename(tmpName, path); err != nil {
+		cleanup()
+		return err
+	}
+	return nil
+}
+
+const (
+	maxSessionFileBytes = 1 << 20
+	maxSessionTabs      = 100
+)
+
+// loadSession returns the saved tab URLs. A missing, oversized or corrupt file
+// yields nil so startup always succeeds with a fresh session.
 func loadSession() []string {
+	info, err := os.Stat(sessionFile)
+	if err != nil || !info.Mode().IsRegular() || info.Size() > maxSessionFileBytes {
+		return nil
+	}
 	data, err := os.ReadFile(sessionFile)
 	if err != nil {
 		return nil
@@ -129,7 +181,20 @@ func loadSession() []string {
 	if err := json.Unmarshal(data, &session); err != nil {
 		return nil
 	}
-	return session.URLs
+	urls := make([]string, 0, min(len(session.URLs), maxSessionTabs))
+	for _, u := range session.URLs {
+		if u == "" {
+			continue
+		}
+		if len(urls) >= maxSessionTabs {
+			break
+		}
+		urls = append(urls, u)
+	}
+	if len(urls) == 0 {
+		return nil
+	}
+	return urls
 }
 
 // New creates a new browser model.
