@@ -503,6 +503,11 @@ func fetchExternalCSS(doc *dom.Node, baseURL string) []string {
 	return fetchExternalCSSContext(context.Background(), doc, baseURL)
 }
 
+// fetchExternalCSSContext downloads the document's linked stylesheets. The
+// result has one entry per <link rel=stylesheet> in document order (see
+// css.ComputeWithExternal); a link that is skipped or fails to load yields ""
+// so the remaining sheets keep their position in the cascade. A link repeating
+// an earlier url+media pair reuses that body at its own, later position.
 func fetchExternalCSSContext(ctx context.Context, doc *dom.Node, baseURL string) []string {
 	type stylesheetRef struct {
 		url   string
@@ -510,8 +515,10 @@ func fetchExternalCSSContext(ctx context.Context, doc *dom.Node, baseURL string)
 	}
 	links := doc.FindLinkStylesheets()
 	urls := make([]stylesheetRef, 0, min(len(links), maxExternalStylesheets))
-	seen := make(map[string]struct{}, len(links))
-	for _, link := range links {
+	seen := make(map[string]int, len(links))
+	linkRef := make([]int, len(links))
+	for i, link := range links {
+		linkRef[i] = -1
 		href := link.GetAttr("href")
 		if href == "" {
 			continue
@@ -525,13 +532,15 @@ func fetchExternalCSSContext(ctx context.Context, doc *dom.Node, baseURL string)
 			continue
 		}
 		key := cssURL + "\x00" + media
-		if _, ok := seen[key]; ok {
+		if ref, ok := seen[key]; ok {
+			linkRef[i] = ref
 			continue
 		}
 		if len(urls) >= maxExternalStylesheets {
-			break
+			continue
 		}
-		seen[key] = struct{}{}
+		seen[key] = len(urls)
+		linkRef[i] = len(urls)
 		urls = append(urls, stylesheetRef{url: cssURL, media: media})
 	}
 	type cssJob struct {
@@ -566,7 +575,7 @@ func fetchExternalCSSContext(ctx context.Context, doc *dom.Node, baseURL string)
 	}
 
 	pending := make(map[int]string, workerCount)
-	result := make([]string, 0, len(urls))
+	bodies := make([]string, len(urls))
 	budgetUsed, next := 0, 0
 	for next < len(urls) {
 		item := <-fetched
@@ -582,7 +591,7 @@ func fetchExternalCSSContext(ctx context.Context, doc *dom.Node, baseURL string)
 				body = "@media " + media + " {\n" + body + "\n}"
 			}
 			if body != "" && len(body) <= maxExternalCSSBytes-budgetUsed {
-				result = append(result, body)
+				bodies[next] = body
 				budgetUsed += len(body)
 			}
 			next++
@@ -594,6 +603,13 @@ func fetchExternalCSSContext(ctx context.Context, doc *dom.Node, baseURL string)
 	}
 	close(jobs)
 	wg.Wait()
+
+	result := make([]string, len(links))
+	for i, ref := range linkRef {
+		if ref >= 0 {
+			result[i] = bodies[ref]
+		}
+	}
 	return result
 }
 

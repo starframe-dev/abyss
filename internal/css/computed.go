@@ -50,22 +50,7 @@ func computeWithExtra(doc *dom.Node, externalCSS []string, viewportWidth float64
 
 	styles := make(map[*dom.Node]ComputedStyle)
 
-	// Collect all rules from <style> tags
-	var allRules []Rule
-	for _, styleNode := range doc.FindStyleTags() {
-		cssText := styleNode.TextContent()
-		if media := strings.TrimSpace(styleNode.GetAttr("media")); media != "" {
-			cssText = "@media " + media + " {\n" + cssText + "\n}"
-		}
-		rules := ParseStyleSheet(cssText)
-		allRules = append(allRules, rules...)
-	}
-
-	// Add rules from external CSS
-	for _, cssText := range externalCSS {
-		rules := ParseStyleSheet(cssText)
-		allRules = append(allRules, rules...)
-	}
+	allRules := collectRulesInSourceOrder(doc, externalCSS)
 
 	// Compute styles recursively
 	computeNode(doc, allRules, styles, nil, viewportWidth)
@@ -76,6 +61,55 @@ func computeWithExtra(doc *dom.Node, externalCSS []string, viewportWidth float64
 	cached.viewportWidth = viewportWidth
 
 	return styles
+}
+
+// collectRulesInSourceOrder gathers rules from <style> elements and linked
+// stylesheets in the order those elements appear in the document, so that
+// equal-specificity declarations resolve to the later one.
+//
+// externalCSS[i] is the (already media-wrapped) text of the i-th
+// <link rel=stylesheet> in document order; an empty entry marks a sheet that
+// failed to load or was skipped and keeps later sheets in their own position.
+// Entries beyond the number of links are appended after all document sheets.
+func collectRulesInSourceOrder(doc *dom.Node, externalCSS []string) []Rule {
+	styleNodes := make(map[*dom.Node]bool)
+	for _, n := range doc.FindStyleTags() {
+		styleNodes[n] = true
+	}
+	linkNodes := make(map[*dom.Node]bool)
+	for _, n := range doc.FindLinkStylesheets() {
+		linkNodes[n] = true
+	}
+
+	var rules []Rule
+	linkIndex := 0
+	var walk func(n *dom.Node)
+	walk = func(n *dom.Node) {
+		switch {
+		case styleNodes[n]:
+			cssText := n.TextContent()
+			if media := strings.TrimSpace(n.GetAttr("media")); media != "" {
+				cssText = "@media " + media + " {\n" + cssText + "\n}"
+			}
+			rules = append(rules, ParseStyleSheet(cssText)...)
+		case linkNodes[n]:
+			if linkIndex < len(externalCSS) && externalCSS[linkIndex] != "" {
+				rules = append(rules, ParseStyleSheet(externalCSS[linkIndex])...)
+			}
+			linkIndex++
+		}
+		for _, child := range n.Children {
+			walk(child)
+		}
+	}
+	walk(doc)
+
+	for ; linkIndex < len(externalCSS); linkIndex++ {
+		if externalCSS[linkIndex] != "" {
+			rules = append(rules, ParseStyleSheet(externalCSS[linkIndex])...)
+		}
+	}
+	return rules
 }
 
 // InvalidateCache clears the computed style cache.
