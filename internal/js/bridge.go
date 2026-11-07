@@ -125,7 +125,9 @@ func jsToNodeID(ctx *Context, val C.JSValueRef) NodeID {
 	if obj == nil {
 		return -1
 	}
-	propName := C.JSStringCreateWithUTF8CString(C.CString("__go_id"))
+	cname := C.CString("__go_id")
+	defer C.free(unsafe.Pointer(cname))
+	propName := C.JSStringCreateWithUTF8CString(cname)
 	defer C.JSStringRelease(propName)
 	var exc C.JSValueRef
 	idVal := C.JSObjectGetProperty(ctx.ctx, obj, propName, &exc)
@@ -194,7 +196,9 @@ func (c *Context) RegisterBridgeFunctions() error {
 		"log",
 	}
 	for _, name := range bridgeNames {
-		fn := C.makeGoFunction(c.ctx, C.CString(name))
+		cname := C.CString(name)
+		fn := C.makeGoFunction(c.ctx, cname) // copies the name
+		C.free(unsafe.Pointer(cname))
 		jsName := "__go_" + name
 		if err := c.SetProperty(jsName, jsObjToVal(fn)); err != nil {
 			return err

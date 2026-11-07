@@ -2,12 +2,16 @@ package js
 
 /*
 #include <JavaScriptCore/JavaScriptCore.h>
+#include <stdlib.h>
 
 extern JSValueRef _makeString(JSContextRef ctx, const char* value);
 */
 import "C"
 import (
+	"unsafe"
+
 	"github.com/starframe-dev/abyss/internal/css"
+
 	"github.com/starframe-dev/abyss/internal/dom"
 )
 
@@ -79,19 +83,17 @@ func getComputedStyle(nodeID NodeID) C.JSValueRef {
 		return C.JSValueMakeNull(eventCtx)
 	}
 
-	ctx := eventCtx
+	ctx := C.JSContextRef(eventCtx)
 	obj := C.JSObjectMake(ctx, nil, nil)
 
 	setStr := func(name, val string) {
-		pn := C.JSStringCreateWithUTF8CString(C.CString(name))
-		defer C.JSStringRelease(pn)
-		C.JSObjectSetProperty(ctx, obj, pn, C._makeString(ctx, C.CString(val)), C.kJSPropertyAttributeNone, nil)
+		cval := C.CString(val)
+		defer C.free(unsafe.Pointer(cval))
+		jsSetProp(ctx, obj, name, C._makeString(ctx, cval))
 	}
 
 	setNum := func(name string, val float64) {
-		pn := C.JSStringCreateWithUTF8CString(C.CString(name))
-		defer C.JSStringRelease(pn)
-		C.JSObjectSetProperty(ctx, obj, pn, C.JSValueMakeNumber(ctx, C.double(val)), C.kJSPropertyAttributeNone, nil)
+		jsSetProp(ctx, obj, name, C.JSValueMakeNumber(ctx, C.double(val)))
 	}
 
 	setStr("display", displayString(style.Display))

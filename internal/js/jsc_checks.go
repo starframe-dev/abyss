@@ -2,14 +2,153 @@ package js
 
 /*
 #include <JavaScriptCore/JavaScriptCore.h>
+#include <malloc/malloc.h>
+
+extern JSValueRef _callAsFunction(JSContextRef ctx, JSObjectRef func, JSObjectRef thisObj, size_t argCount, const JSValueRef args[], JSValueRef* exception);
+
+static size_t mallocInUse(void) {
+	malloc_statistics_t stats;
+	malloc_zone_statistics(NULL, &stats);
+	return stats.size_in_use;
+}
 */
 import "C"
 
 import (
 	"errors"
+	"fmt"
+	"runtime"
 	"strconv"
 	"time"
+
+	"github.com/starframe-dev/abyss/internal/css"
+	"github.com/starframe-dev/abyss/internal/dom"
 )
+
+// cMemoryInUse reports bytes currently allocated through malloc in this process.
+func cMemoryInUse() int64 {
+	runtime.GC()
+	return int64(C.mallocInUse())
+}
+
+// checkBridgeCallsDoNotLeakCMemory runs the bridge paths that convert Go
+// strings to C strings many times and returns how many malloc bytes the
+// process gained. A leaked C.CString per call shows up as megabytes here.
+func checkBridgeCallsDoNotLeakCMemory(iterations int) (growth int64, err error) {
+	doc := dom.Parse(`<html><body><div id="box" class="a" style="color:red">text</div></body></html>`)
+	ctx := NewContext()
+	if ctx == nil {
+		return 0, errors.New("NewContext returned nil")
+	}
+	SetCurrentContext(ctx, "https://leak.test/")
+	defer CloseCurrentContext()
+	InitDOM(doc)
+	if err := ctx.RegisterBridgeFunctions(); err != nil {
+		return 0, err
+	}
+	InitEventSystem(ctx.GetContextRef())
+	if _, err := ctx.Evaluate(DOMAPIScript()); err != nil {
+		return 0, err
+	}
+	SetComputedStyles(css.Compute(doc))
+	SetLayoutBoxes(map[*dom.Node]Rect{doc.QuerySelector("#box"): {X: 1, Y: 2, Width: 3, Height: 4}})
+
+	script := `(function(n) {
+		var box = document.getElementById('box');
+		for (var i = 0; i < n; i++) {
+			box.setAttribute('data-i', String(i % 7));
+			box.getAttribute('data-i');
+			box.getBoundingClientRect();
+			__go_getComputedStyle(box);
+			document.body.contains(box);
+			box.dispatchEvent(new Event('noop'));
+		}
+	})`
+	run := func(n int) error {
+		fn, err := ctx.EvaluateRaw(script)
+		if err != nil {
+			return err
+		}
+		arg := ctx.MakeNumber(float64(n))
+		var exc C.JSValueRef
+		C._callAsFunction(ctx.ctx, C.JSValueToObject(ctx.ctx, fn, nil), nil, 1, &arg, &exc)
+		if exc != nil {
+			return errors.New("stress script threw")
+		}
+		C.JSGarbageCollect(ctx.ctx)
+		return nil
+	}
+
+	if err := run(200); err != nil { // warm-up: caches, lazy init
+		return 0, err
+	}
+	before := cMemoryInUse()
+	if err := run(iterations); err != nil {
+		return 0, err
+	}
+	return cMemoryInUse() - before, nil
+}
+
+// checkContextChurnDoesNotLeak creates and closes whole page runtimes,
+// registering listeners and timers in each, and returns the malloc growth.
+func checkContextChurnDoesNotLeak(rounds int) (growth int64, err error) {
+	round := func() error {
+		doc := dom.Parse(`<html><body><p id="p">x</p></body></html>`)
+		ctx := NewContext()
+		if ctx == nil {
+			return errors.New("NewContext returned nil")
+		}
+		SetCurrentContext(ctx, fmt.Sprintf("https://churn.test/%d", rounds))
+		InitDOM(doc)
+		if err := ctx.RegisterBridgeFunctions(); err != nil {
+			CloseCurrentContext()
+			return err
+		}
+		InitEventSystem(ctx.GetContextRef())
+		if _, err := ctx.Evaluate(DOMAPIScript()); err != nil {
+			CloseCurrentContext()
+			return err
+		}
+		_, err := ctx.Evaluate(`
+			var p = document.getElementById('p');
+			for (var i = 0; i < 20; i++) {
+				p.addEventListener('e' + i, function () {});
+				setTimeout(function () {}, 100000);
+				setInterval(function () {}, 100000);
+			}
+			window.addEventListener('load', function () {});`)
+		CloseCurrentContext()
+		return err
+	}
+	for i := 0; i < 20; i++ { // warm-up
+		if err := round(); err != nil {
+			return 0, err
+		}
+	}
+	before := cMemoryInUse()
+	for i := 0; i < rounds; i++ {
+		if err := round(); err != nil {
+			return 0, err
+		}
+	}
+	return cMemoryInUse() - before, nil
+}
+
+// protectedTimerAndListenerCount reports how many timers and listeners are
+// still registered, to prove that closing a context drops them all.
+func protectedTimerAndListenerCount() (timerCount, listenerCount int) {
+	timerMu.Lock()
+	timerCount = len(timers) + len(firingTimers)
+	timerMu.Unlock()
+	eventMu.Lock()
+	for _, byType := range eventListeners {
+		for _, callbacks := range byType {
+			listenerCount += len(callbacks)
+		}
+	}
+	eventMu.Unlock()
+	return timerCount, listenerCount
+}
 
 // The checks below need JavaScriptCore types. go test does not allow import "C"
 // in _test.go files, so they live here; the *_test.go files call them. They are
