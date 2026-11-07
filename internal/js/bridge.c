@@ -160,3 +160,26 @@ JSObjectRef makeGoFunction(JSContextRef ctx, const char* funcName)
     JSObjectRef func = JSObjectMake(ctx, bridgeClass, nameCopy);
     return func;
 }
+// === Script execution time limit ===
+//
+// JSContextGroupSetExecutionTimeLimit is exported by JavaScriptCore but
+// declared only in the private JSContextRefPrivate.h, so it is declared here.
+// When a script entry (evaluate or callback) runs longer than the limit, the
+// callback is asked whether to stop it; returning true throws an exception that
+// script code cannot catch, and control returns to the caller.
+typedef bool (*AbyssShouldTerminateCallback)(JSContextRef ctx, void* context);
+extern void JSContextGroupSetExecutionTimeLimit(JSContextGroupRef group, double limit, AbyssShouldTerminateCallback callback, void* context);
+extern void JSContextGroupClearExecutionTimeLimit(JSContextGroupRef group);
+
+static bool abyssTerminateOnTimeout(JSContextRef ctx, void* context) {
+    return true;
+}
+
+void _setExecutionTimeLimit(JSContextRef ctx, double seconds) {
+    JSContextGroupRef group = JSContextGetGroup(ctx);
+    if (seconds > 0) {
+        JSContextGroupSetExecutionTimeLimit(group, seconds, abyssTerminateOnTimeout, NULL);
+    } else {
+        JSContextGroupClearExecutionTimeLimit(group);
+    }
+}

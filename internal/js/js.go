@@ -22,12 +22,39 @@ extern JSValueRef _makeNull(JSContextRef ctx);
 extern JSType _getType(JSContextRef ctx, JSValueRef value);
 extern double _toNumber(JSContextRef ctx, JSValueRef value, JSValueRef* exception);
 extern bool _toBoolean(JSContextRef ctx, JSValueRef value);
+extern void _setExecutionTimeLimit(JSContextRef ctx, double seconds);
 */
 import "C"
 import (
 	"fmt"
+	"sync/atomic"
+	"time"
 	"unsafe"
 )
+
+// DefaultScriptTimeLimit bounds one entry into JavaScript: a script, a timer
+// callback or an event listener. A longer-running entry is terminated by
+// JavaScriptCore with an uncatchable exception, so a page cannot block the
+// browser forever. Every page context created by NewContext gets this limit.
+const DefaultScriptTimeLimit = 5 * time.Second
+
+var scriptTimeLimit atomic.Int64 // nanoseconds; 0 means unlimited
+
+func init() { scriptTimeLimit.Store(int64(DefaultScriptTimeLimit)) }
+
+// SetScriptTimeLimit changes the limit applied to contexts created afterwards.
+// A zero duration disables it. It returns the previous value.
+func SetScriptTimeLimit(limit time.Duration) time.Duration {
+	return time.Duration(scriptTimeLimit.Swap(int64(limit)))
+}
+
+// SetTimeLimit applies limit to this context (and its context group).
+func (c *Context) SetTimeLimit(limit time.Duration) {
+	if c == nil || c.ctx == nil {
+		return
+	}
+	C._setExecutionTimeLimit(C.JSContextRef(c.ctx), C.double(limit.Seconds()))
+}
 
 // Context wraps a JavaScriptCore global execution context.
 type Context struct {
@@ -37,7 +64,9 @@ type Context struct {
 // NewContext creates a new JavaScript execution context.
 func NewContext() *Context {
 	ctx := C.JSGlobalContextCreate(nil)
-	return &Context{ctx: ctx}
+	c := &Context{ctx: ctx}
+	c.SetTimeLimit(time.Duration(scriptTimeLimit.Load()))
+	return c
 }
 
 // Close releases the JavaScript context.
