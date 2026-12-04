@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/starframe-dev/abyss/internal/browser"
+	"github.com/starframe-dev/abyss/internal/features/browser"
 	"github.com/stretchr/testify/require"
 )
 

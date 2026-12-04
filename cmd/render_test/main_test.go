@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/starframe-dev/abyss/internal/dom"
+	"github.com/starframe-dev/abyss/internal/features/dom"
 )
 
 func TestStripANSI(t *testing.T) {

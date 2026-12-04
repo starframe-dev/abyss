@@ -12,13 +12,13 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/starframe-dev/abyss/internal/ascii"
-	"github.com/starframe-dev/abyss/internal/cellmetrics"
-	"github.com/starframe-dev/abyss/internal/css"
-	"github.com/starframe-dev/abyss/internal/dom"
-	"github.com/starframe-dev/abyss/internal/fetcher"
-	"github.com/starframe-dev/abyss/internal/layout"
-	"github.com/starframe-dev/abyss/internal/render"
+	"github.com/starframe-dev/abyss/internal/features/ascii"
+	"github.com/starframe-dev/abyss/internal/features/css"
+	"github.com/starframe-dev/abyss/internal/features/dom"
+	"github.com/starframe-dev/abyss/internal/features/layout"
+	"github.com/starframe-dev/abyss/internal/features/render"
+	"github.com/starframe-dev/abyss/internal/platform/cellmetrics"
+	"github.com/starframe-dev/abyss/internal/platform/fetcher"
 	"github.com/stretchr/testify/require"
 )
 

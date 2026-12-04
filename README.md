@@ -69,16 +69,23 @@ fully implemented.
 
 ```
 ├── internal/
-│   ├── dom/         # HTML → DOM tree
-│   ├── css/         # CSS parser + computed styles (cascade, specificity)
-│   ├── layout/      # CSS layout engine (box model, flex, grid, absolute)
-│   ├── framebuffer/ # RGB pixel buffer
-│   ├── render/      # Layout tree → pixel framebuffer
-│   ├── ascii/       # Framebuffer → ANSI color art
-│   ├── fetcher/     # HTTP page loading
-│   └── browser/     # Bubble Tea TUI
-├── main.go
-└── SPEC.md
+│   ├── application/bootstrap/ # Application composition and TUI startup
+│   ├── features/
+│   │   ├── browser/           # Browser feature and Bubble Tea TUI
+│   │   ├── dom/               # HTML → DOM tree
+│   │   ├── css/               # CSS parsing and computed styles
+│   │   ├── js/                # Page JavaScript and DOM bridge
+│   │   ├── layout/            # CSS box, flex, grid and absolute layout
+│   │   ├── render/            # Layout tree → pixel framebuffer
+│   │   ├── ascii/             # Framebuffer → ANSI color art
+│   │   └── asciirender/       # Raster image decoding and quantization
+│   └── platform/
+│       ├── cellmetrics/       # Terminal cell geometry
+│       ├── fetcher/           # HTTP transport
+│       ├── framebuffer/       # Bounded RGB pixel buffer
+│       └── pixelcolor/        # Renderer-neutral RGB color contract
+├── main.go                   # Thin CLI entrypoint
+└── docs/architecture.md      # Layer and dependency rules
 ```
 
 ## Testing
@@ -92,7 +99,7 @@ go test ./... -v
 Real PTY-based tests using [cue-tty](https://github.com/starframe-dev/cue-tty):
 
 ```bash
-go test ./internal/browser -run TestAbyss_E2E -v
+go test ./internal/features/browser -run TestAbyss_E2E -v
 ```
 
 Tests use deterministic local HTTP fixtures rather than relying on live websites. They verify:

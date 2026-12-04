@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/starframe-dev/abyss/internal/dom"
+	"github.com/starframe-dev/abyss/internal/features/dom"
 )
 
 func TestAnalyzeHelpers_DOMQuery(t *testing.T) {

@@ -5,8 +5,8 @@ import (
 	"os"
 	"strings"
 
-	"github.com/starframe-dev/abyss/internal/dom"
-	"github.com/starframe-dev/abyss/internal/fetcher"
+	"github.com/starframe-dev/abyss/internal/features/dom"
+	"github.com/starframe-dev/abyss/internal/platform/fetcher"
 )
 
 func main() {

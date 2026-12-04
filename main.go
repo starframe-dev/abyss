@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"os"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/starframe-dev/abyss/internal/browser"
+	"github.com/starframe-dev/abyss/internal/application/bootstrap"
+	"github.com/starframe-dev/abyss/internal/features/browser"
 )
 
 func main() {
@@ -24,12 +24,7 @@ func main() {
 		return
 	}
 
-	m := browser.New()
-	p := tea.NewProgram(
-		&m,
-		tea.WithAltScreen(),
-	)
-	if _, err := p.Run(); err != nil {
+	if err := bootstrap.RunTUI(); err != nil {
 		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
 		os.Exit(1)
 	}

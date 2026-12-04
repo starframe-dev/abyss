@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/starframe-dev/abyss/internal/dom"
+	"github.com/starframe-dev/abyss/internal/features/dom"
 )
 
 func TestPrintDOMTree_HTMLBody(t *testing.T) {

@@ -18,6 +18,8 @@ jobs:
           cache: true
       - name: Format check
         run: test -z "$(find . -type d \( -name .git -o -name .lore -o -name node_modules \) -prune -o -type f -name '*.go' -print0 | xargs -0 gofmt -l)"
+      - name: Architecture boundary check
+        run: sh scripts/check-architecture.sh
       - name: Build E2E executable
         run: mkdir -p bin && go build -o bin/abyss .
       - name: Tests
